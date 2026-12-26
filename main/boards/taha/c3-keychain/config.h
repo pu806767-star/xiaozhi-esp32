@@ -1,0 +1,35 @@
+#ifndef _BOARD_CONFIG_H_
+#define _BOARD_CONFIG_H_
+
+#include <driver/gpio.h>
+
+// Exact COM4 Keychain Wiring (ESP32-C3 SuperMini, 4 MB Flash, no PSRAM)
+// Shared I2S Clock: BCLK/SCK=GPIO4, WS/LRC=GPIO5
+//   - MAX98357A Amp: DIN  = GPIO10 (DOUT), VIN = 5V
+//   - INMP441 Mic  : SD   = GPIO3  (DIN),  L/R = GND
+#define AUDIO_INPUT_SAMPLE_RATE  24000
+#define AUDIO_OUTPUT_SAMPLE_RATE 24000
+
+#define AUDIO_I2S_GPIO_BCLK GPIO_NUM_4
+#define AUDIO_I2S_GPIO_WS   GPIO_NUM_5
+#define AUDIO_I2S_GPIO_DOUT GPIO_NUM_10
+#define AUDIO_I2S_GPIO_DIN  GPIO_NUM_3
+
+// Shared I2C Bus: SDA=GPIO6, SCL=GPIO7
+//   - 0.96" SSD1306 OLED (0x3C)
+//   - MPU-6050 / MPU-6500 IMU (0x68, WHO_AM_I 0x70 clone)
+#define DISPLAY_SDA_PIN  GPIO_NUM_6
+#define DISPLAY_SCL_PIN  GPIO_NUM_7
+#define DISPLAY_WIDTH    128
+#define DISPLAY_HEIGHT   64
+#define DISPLAY_MIRROR_X true
+#define DISPLAY_MIRROR_Y true
+
+#define MPU6050_ADDR_PRIMARY   0x68
+#define MPU6050_ADDR_SECONDARY 0x69
+
+// Onboard blue LED (active-LOW on SuperMini) & BOOT button
+#define BUILTIN_LED_GPIO GPIO_NUM_8
+#define BOOT_BUTTON_GPIO GPIO_NUM_9
+
+#endif // _BOARD_CONFIG_H_
