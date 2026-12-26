@@ -1,0 +1,38 @@
+name: Build Taha C3 Keychain (XiaoZhi)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "main/boards/taha/c3-keychain/**"
+      - "main/Kconfig.projbuild"
+      - "main/CMakeLists.txt"
+      - ".github/workflows/build_taha_keychain.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build taha-c3-keychain (4MB ESP32-C3)
+    runs-on: ubuntu-latest
+    container:
+      image: espressif/idf:release-v6.1
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Build custom XiaoZhi firmware
+        shell: bash
+        run: |
+          source "$IDF_PATH/export.sh"
+          python scripts/build.py taha/c3-keychain --name taha-c3-keychain
+
+      - name: Upload merged flashable binary
+        uses: actions/upload-artifact@v7
+        with:
+          name: xiaozhi-taha-c3-keychain
+          path: build/merged-binary.bin
+          if-no-files-found: error
