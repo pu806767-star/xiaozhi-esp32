@@ -349,7 +349,7 @@ private:
 
         xTaskCreate([](void* arg) {
             static_cast<TahaC3KeychainBoard*>(arg)->ImuTaskLoop();
-        }, "imu_task", 3072, this, 3, nullptr);
+        }, "imu_task", 2560, this, 3, nullptr);
     }
 
     const char* GetOrientationName() const {
@@ -521,12 +521,9 @@ private:
     void InitializeMcpTools() {
         auto& mcp = McpServer::GetInstance();
 
-        // ------------------------------------------------------------------
-        // 1. OLED Display Controls (self.screen.set_theme is already built-in
-        //    in mcp_tools.cc and routed to OledDisplay::SetTheme() hardware invert!)
-        // ------------------------------------------------------------------
+        // 1. OLED Display Controls (self.screen.set_theme is built-in via mcp_tools.cc)
         mcp.AddTool("self.screen.set_brightness",
-            "Set the OLED screen brightness from 0 (dimmest) to 100 (brightest) via SSD1306 contrast register.",
+            "OLED brightness 0-100.",
             PropertyList({Property("brightness", kPropertyTypeInteger, 0, 100)}),
             [this](const PropertyList& props) -> ReturnValue {
                 uint8_t b = static_cast<uint8_t>(props["brightness"].value<int>());
@@ -534,18 +531,16 @@ private:
             });
 
         mcp.AddTool("self.screen.set_power",
-            "Turn the OLED screen on (true) or off (false) without turning off the AI assistant.",
+            "OLED power on(true)/off(false).",
             PropertyList({Property("on", kPropertyTypeBoolean)}),
             [this](const PropertyList& props) -> ReturnValue {
                 bool on = props["on"].value<bool>();
                 return display_ ? display_->SetScreenPower(on) : false;
             });
 
-        // ------------------------------------------------------------------
-        // 2. Audio Controls (unique alongside built-in self.audio_speaker.set_volume)
-        // ------------------------------------------------------------------
+        // 2. Audio Controls
         mcp.AddTool("self.audio.set_volume",
-            "Set the MAX98357A speaker volume from 0 to 100.",
+            "Speaker volume 0-100.",
             PropertyList({Property("volume", kPropertyTypeInteger, 0, 100)}),
             [this](const PropertyList& props) -> ReturnValue {
                 int vol = props["volume"].value<int>();
@@ -562,7 +557,7 @@ private:
             });
 
         mcp.AddTool("self.audio.set_mute",
-            "Mute (true) or unmute (false) the speaker audio output.",
+            "Mute(true)/unmute(false) speaker.",
             PropertyList({Property("muted", kPropertyTypeBoolean)}),
             [this](const PropertyList& props) -> ReturnValue {
                 bool mute = props["muted"].value<bool>();
@@ -578,11 +573,9 @@ private:
                 return muted_;
             });
 
-        // ------------------------------------------------------------------
-        // 3. MPU-6050 Motion, Orientation & Temperature (shared GPIO 6/7 I2C)
-        // ------------------------------------------------------------------
+        // 3. MPU-6050 Motion, Orientation & Temp
         mcp.AddTool("self.motion.get_status",
-            "Get live MPU-6050 orientation (upright, tilted_left, tilted_right, tilted_forward, tilted_back, upside_down), pitch/roll angles, acceleration, shake state, step count, sensor temperature in C, and motion_reactions enabled status.",
+            "MPU-6050 orientation, pitch/roll, shake, steps, temp C.",
             PropertyList(),
             [this](const PropertyList&) -> ReturnValue {
                 char buf[288];
@@ -599,7 +592,7 @@ private:
             });
 
         mcp.AddTool("self.motion.set_reactions",
-            "Enable (true) or disable (false) automatic MPU-6050 motion-triggered face reactions (shake, tilt/pickup, flip mute).",
+            "Enable/disable motion face reactions.",
             PropertyList({Property("enabled", kPropertyTypeBoolean)}),
             [this](const PropertyList& props) -> ReturnValue {
                 motion_reactions_enabled_ = props["enabled"].value<bool>();
@@ -608,7 +601,7 @@ private:
             });
 
         mcp.AddTool("self.imu.reset_steps",
-            "Reset the pocket keychain step counter to zero.",
+            "Reset step counter to 0.",
             PropertyList(),
             [this](const PropertyList&) -> ReturnValue {
                 steps_ = 0;
@@ -616,11 +609,9 @@ private:
                 return true;
             });
 
-        // ------------------------------------------------------------------
         // 4. Onboard LED Control (GPIO 8, active-LOW)
-        // ------------------------------------------------------------------
         mcp.AddTool("self.led.set_mode",
-            "Control the ESP32-C3 onboard LED on GPIO8. Supported modes: 'on', 'off', 'blink', 'fast_blink', 'auto'.",
+            "LED GPIO8: on, off, blink, fast_blink, auto.",
             PropertyList({Property("mode", kPropertyTypeString)}),
             [this](const PropertyList& props) -> ReturnValue {
                 std::string mode = props["mode"].value<std::string>();
@@ -630,11 +621,9 @@ private:
                 return std::string("Invalid mode. Use: on, off, blink, fast_blink, auto");
             });
 
-        // ------------------------------------------------------------------
         // 5. ESP32-C3 System Diagnostics & Safe Reboot
-        // ------------------------------------------------------------------
         mcp.AddTool("self.device.get_status",
-            "Get full ESP32-C3 diagnostics: internal chip temp (C), MPU-6050 temp (C), Wi-Fi RSSI, IP address, uptime seconds, free/min heap RAM, OLED theme, brightness, screen_on, volume, muted, active face mode, LED mode, and motion_reactions.",
+            "Chip/MPU temp, RSSI, IP, uptime, heap, settings.",
             PropertyList(),
             [this](const PropertyList&) -> ReturnValue {
                 wifi_ap_record_t ap = {};
@@ -669,7 +658,7 @@ private:
             });
 
         mcp.AddTool("self.device.reboot",
-            "Safely reboot the ESP32-C3 keychain when explicitly requested by the user.",
+            "Reboot the ESP32-C3 safely.",
             PropertyList(),
             [this](const PropertyList&) -> ReturnValue {
                 ESP_LOGW(TAG, "Voice-requested reboot scheduled in 1.5s");
@@ -686,11 +675,9 @@ private:
                 return std::string("Rebooting device in 1.5 seconds.");
             });
 
-        // ------------------------------------------------------------------
-        // 6. ESP32_Faces Animated Eye Mode Controls
-        // ------------------------------------------------------------------
+        // 6. ESP32_Faces Mode Controls
         mcp.AddTool("self.face.set_mode",
-            "Change the OLED robot eye face mode immediately (holds for 25s). Supported: normal, happy, glee, angry, furious, sad, love, star, starstruck, surprised, awe, wink, sleepy, skeptic, focused, scared, wince, squint, worried, annoyed, frustrated, suspicious, unimpressed, content, dazed. Use 'star' for star/sparkle eyes.",
+            "OLED face mode (25s): normal,happy,glee,angry,furious,sad,love,star,surprised,awe,wink,sleepy,skeptic,focused,scared,wince,squint,dazed.",
             PropertyList({Property("mode", kPropertyTypeString)}),
             [this](const PropertyList& props) -> ReturnValue {
                 std::string mode = props["mode"].value<std::string>();
@@ -702,10 +689,10 @@ private:
             });
 
         mcp.AddTool("self.face.list_modes",
-            "List all available OLED animated robot eye face modes and total count.",
+            "List all 24 OLED face modes.",
             PropertyList(),
             [](const PropertyList&) -> ReturnValue {
-                return std::string("{\"count\":24,\"modes\":[\"normal\",\"happy\",\"glee\",\"angry\",\"furious\",\"sad\",\"love\",\"star\",\"surprised\",\"awe\",\"wink\",\"sleepy\",\"skeptic\",\"focused\",\"scared\",\"wince\",\"squint\",\"worried\",\"annoyed\",\"frustrated\",\"suspicious\",\"unimpressed\",\"content\",\"dazed\"],\"note\":\"star uses pulsing 4-point star sparkle eyes (Starstruck); love uses pulsing heart eyes.\"}");
+                return std::string("{\"count\":24,\"modes\":[\"normal\",\"happy\",\"glee\",\"angry\",\"furious\",\"sad\",\"love\",\"star\",\"surprised\",\"awe\",\"wink\",\"sleepy\",\"skeptic\",\"focused\",\"scared\",\"wince\",\"squint\",\"worried\",\"annoyed\",\"frustrated\",\"suspicious\",\"unimpressed\",\"content\",\"dazed\"],\"note\":\"star=sparkle 4-point star eyes; love=heart eyes\"}");
             });
     }
 
