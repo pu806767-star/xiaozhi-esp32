@@ -23,10 +23,10 @@ private:
     lv_obj_t* content_right_ = nullptr;
     lv_obj_t* container_ = nullptr;
     lv_obj_t* side_bar_ = nullptr;
-    lv_obj_t* emotion_label_ = nullptr;
+    lv_obj_t* emotion_label_ = nullptr;  // Only used on 128x32; NEVER created on 128x64
     lv_obj_t* chat_message_label_ = nullptr;
 
-    // Animated spline robot eyes (ESP32_Faces) for 128x64 OLED
+    // Animated spline robot eyes (ESP32_Faces) — sole face/emotion system on 128x64 OLED
     lv_obj_t* eyes_canvas_ = nullptr;
     lv_timer_t* eyes_timer_ = nullptr;
     std::unique_ptr<LvglOledFaceCanvas> face_canvas_;
@@ -35,6 +35,8 @@ private:
     bool is_speaking_ = false;
     bool is_listening_ = false;
     bool power_save_ = false;
+    bool emotion_held_ = false;
+    int64_t emotion_hold_until_ms_ = 0;
     int last_emotion_ = 0;
 
     virtual bool Lock(int timeout_ms = 0) override;
@@ -45,6 +47,7 @@ private:
     void InitEyes_128x64();
     void ShowEyes(bool show);
     void ApplySpeakingMotion(bool speaking);
+    static int64_t NowMs();
     static void EyesTimerCallback(lv_timer_t* timer);
 
 public:
