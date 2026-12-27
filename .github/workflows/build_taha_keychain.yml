@@ -7,6 +7,7 @@ on:
       - main
     paths:
       - "main/boards/taha/c3-keychain/**"
+      - "main/display/**"
       - "main/Kconfig.projbuild"
       - "main/CMakeLists.txt"
       - ".github/workflows/build_taha_keychain.yml"
@@ -29,10 +30,13 @@ jobs:
         run: |
           source "$IDF_PATH/export.sh"
           python scripts/build.py taha/c3-keychain --name taha-c3-keychain
+          ls -lh build/xiaozhi.bin build/merged-binary.bin
 
-      - name: Upload merged flashable binary
+      - name: Upload app-only and merged flashable binaries
         uses: actions/upload-artifact@v7
         with:
           name: xiaozhi-taha-c3-keychain
-          path: build/merged-binary.bin
+          path: |
+            build/xiaozhi.bin
+            build/merged-binary.bin
           if-no-files-found: error

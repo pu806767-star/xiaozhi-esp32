@@ -3,8 +3,13 @@
 
 #include "lvgl_display.h"
 
+#include <cstdint>
+#include <memory>
 #include <esp_lcd_panel_io.h>
 #include <esp_lcd_panel_ops.h>
+
+class Face;
+class LvglOledFaceCanvas;
 
 class OledDisplay : public LvglDisplay {
 private:
@@ -21,11 +26,26 @@ private:
     lv_obj_t* emotion_label_ = nullptr;
     lv_obj_t* chat_message_label_ = nullptr;
 
+    // Animated spline robot eyes (ESP32_Faces) for 128x64 OLED
+    lv_obj_t* eyes_canvas_ = nullptr;
+    lv_timer_t* eyes_timer_ = nullptr;
+    std::unique_ptr<LvglOledFaceCanvas> face_canvas_;
+    std::unique_ptr<Face> face_;
+    bool eyes_active_ = false;
+    bool is_speaking_ = false;
+    bool is_listening_ = false;
+    bool power_save_ = false;
+    int last_emotion_ = 0;
+
     virtual bool Lock(int timeout_ms = 0) override;
     virtual void Unlock() override;
 
     void SetupUI_128x64();
     void SetupUI_128x32();
+    void InitEyes_128x64();
+    void ShowEyes(bool show);
+    void ApplySpeakingMotion(bool speaking);
+    static void EyesTimerCallback(lv_timer_t* timer);
 
 public:
     OledDisplay(esp_lcd_panel_io_handle_t panel_io, esp_lcd_panel_handle_t panel, int width,
@@ -33,6 +53,7 @@ public:
     ~OledDisplay();
 
     virtual void SetupUI() override;
+    virtual void SetStatus(const char* status) override;
     virtual void SetChatMessage(const char* role, const char* content) override;
     virtual void RemoveChatMessage(const char* role, const char* content) override;
     virtual bool SetEmotion(const char* emotion) override;

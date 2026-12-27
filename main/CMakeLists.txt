@@ -18,6 +18,14 @@ set(SOURCES "audio/audio_codec.cc"
             "display/text_glyph.cc"
             "display/lcd_display.cc"
             "display/oled_display.cc"
+            "display/esp32_faces/AsyncTimer.cpp"
+            "display/esp32_faces/BlinkAssistant.cpp"
+            "display/esp32_faces/Eye.cpp"
+            "display/esp32_faces/EyeShapes.cpp"
+            "display/esp32_faces/Face.cpp"
+            "display/esp32_faces/FaceBehavior.cpp"
+            "display/esp32_faces/FaceExpression.cpp"
+            "display/esp32_faces/LookAssistant.cpp"
             "display/lvgl_display/lvgl_display.cc"
             "display/emote_display.cc"
             "display/lvgl_display/emoji_collection.cc"
@@ -45,7 +53,7 @@ set(SOURCES "audio/audio_codec.cc"
             "main.cc"
             )
 
-set(INCLUDE_DIRS "." "display" "display/lvgl_display" "display/lvgl_display/jpg" "audio" "audio/demuxer" "protocols")
+set(INCLUDE_DIRS "." "display" "display/esp32_faces" "display/lvgl_display" "display/lvgl_display/jpg" "audio" "audio/demuxer" "protocols")
 
 # Add board common files
 list(APPEND SOURCES
