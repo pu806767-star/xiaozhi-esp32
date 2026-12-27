@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <esp_lcd_panel_io.h>
 #include <esp_lcd_panel_ops.h>
 
@@ -35,6 +36,9 @@ private:
     bool is_speaking_ = false;
     bool is_listening_ = false;
     bool power_save_ = false;
+    bool screen_on_ = true;
+    uint8_t brightness_ = 100;
+    std::string theme_name_ = "dark";
     bool emotion_held_ = false;
     int64_t emotion_hold_until_ms_ = 0;
     int last_emotion_ = 0;
@@ -63,6 +67,14 @@ public:
     virtual void SetTheme(Theme* theme) override;
     virtual bool IsMonochrome() const override { return true; }
     void SetPowerSaveMode(bool on) override;
+
+    // Hardware OLED controls (thread-safe under DisplayLockGuard, shared I2C safe)
+    bool SetBrightness(uint8_t percent);
+    bool SetScreenPower(bool on);
+    uint8_t GetBrightness() const { return brightness_; }
+    bool IsScreenOn() const { return screen_on_; }
+    const char* GetThemeName() const { return theme_name_.c_str(); }
+    const char* GetActiveFaceMode() const;
 };
 
 #endif  // OLED_DISPLAY_H

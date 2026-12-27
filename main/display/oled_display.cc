@@ -46,7 +46,6 @@ static bool MapEmotionToFace(const char* emotion, eEmotions& out) {
     std::string e(emotion);
     std::transform(e.begin(), e.end(), e.begin(),
                    [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    // Trim leading/trailing spaces
     while (!e.empty() && e.front() == ' ') e.erase(e.begin());
     while (!e.empty() && e.back() == ' ') e.pop_back();
 
@@ -110,7 +109,6 @@ static bool MapEmotionToFace(const char* emotion, eEmotions& out) {
     if (e == "content" || e == "confident") { out = eEmotions::Content; return true; }
     if (e == "dazed" || e == "dizzy") { out = eEmotions::Dazed; return true; }
 
-    // Fuzzy substring fallbacks for conversational phrasing
     if (e.find("star") != std::string::npos || e.find("spark") != std::string::npos) {
         out = eEmotions::Starstruck; return true;
     }
@@ -135,6 +133,10 @@ int64_t OledDisplay::NowMs() {
     return esp_timer_get_time() / 1000LL;
 }
 
+const char* OledDisplay::GetActiveFaceMode() const {
+    return GetEmotionName(static_cast<eEmotions>(last_emotion_));
+}
+
 OledDisplay::OledDisplay(esp_lcd_panel_io_handle_t panel_io, esp_lcd_panel_handle_t panel,
                          int width, int height, bool mirror_x, bool mirror_y)
     : panel_io_(panel_io), panel_(panel) {
@@ -152,9 +154,17 @@ OledDisplay::OledDisplay(esp_lcd_panel_io_handle_t panel_io, esp_lcd_panel_handl
     dark_theme->set_large_icon_font(large_icon_font);
     dark_theme->set_emoji_font(emoji_font);
 
+    auto light_theme = new LvglTheme("light");
+    light_theme->set_text_font(text_font);
+    light_theme->set_icon_font(icon_font);
+    light_theme->set_large_icon_font(large_icon_font);
+    light_theme->set_emoji_font(emoji_font);
+
     auto& theme_manager = LvglThemeManager::GetInstance();
     theme_manager.RegisterTheme("dark", dark_theme);
+    theme_manager.RegisterTheme("light", light_theme);
     current_theme_ = dark_theme;
+    theme_name_ = "dark";
 
     ESP_LOGI(TAG, "Initialize LVGL");
     lvgl_port_cfg_t port_cfg = ESP_LVGL_PORT_INIT_CONFIG();
@@ -279,7 +289,7 @@ void OledDisplay::InitEyes_128x64() {
     lv_obj_set_style_pad_all(eyes_canvas_, 0, 0);
     lv_obj_set_style_border_width(eyes_canvas_, 0, 0);
 
-    // Match esp_lvgl_port monochrome SSD1306 polarity used by OledDisplay:
+    // Match esp_lvgl_port monochrome SSD1306 polarity:
     // index 0 = white (OLED OFF dark background), index 1 = black (OLED ON lit eyes)
     lv_canvas_set_palette(eyes_canvas_, 0, lv_color32_make(255, 255, 255, 255));
     lv_canvas_set_palette(eyes_canvas_, 1, lv_color32_make(0, 0, 0, 255));
@@ -289,7 +299,7 @@ void OledDisplay::InitEyes_128x64() {
 
     face_ = std::make_unique<Face>(*face_canvas_, kEyesWidth, kEyesHeight, kEyeSize);
     face_->SetColor(FACE_WHITE, FACE_BLACK);
-    face_->RandomBehavior = false;  // Only Xiaozhi / SetEmotion() drives expressions
+    face_->RandomBehavior = false;
     face_->RandomBlink = true;
     face_->RandomLook = true;
     face_->GoToEmotion(eEmotions::Normal);
@@ -299,7 +309,7 @@ void OledDisplay::InitEyes_128x64() {
     face_->Update();
 
     eyes_timer_ = lv_timer_create(EyesTimerCallback, kEyesRefreshMs, this);
-    ESP_LOGI(TAG, "ESP32_Faces ready (%dx%d, eyeSize=%u, 20 FPS, old round emoji REMOVED)",
+    ESP_LOGI(TAG, "ESP32_Faces ready (%dx%d, eyeSize=%u, 20 FPS, round emoji REMOVED)",
              kEyesWidth, kEyesHeight, kEyeSize);
 }
 
@@ -317,8 +327,6 @@ void OledDisplay::ShowEyes(bool show) {
 void OledDisplay::ApplySpeakingMotion(bool speaking) {
     if (!face_) return;
     if (speaking) {
-        // Preserve strong built-in motion (e.g. Starstruck sparkle pulse, Love heartbeat);
-        // add gentle lively bobbing when the expression is otherwise still.
         eEmotions cur = static_cast<eEmotions>(last_emotion_);
         bool has_strong_motion = (cur == eEmotions::Starstruck || cur == eEmotions::Love ||
                                   cur == eEmotions::Glee || cur == eEmotions::Furious ||
@@ -337,7 +345,6 @@ void OledDisplay::ApplySpeakingMotion(bool speaking) {
     } else {
         eEmotions cur = static_cast<eEmotions>(last_emotion_);
         if (cur == eEmotions::Normal) {
-            // Re-apply Normal's gentle breathing micro-movement
             face_->GoToEmotion(eEmotions::Normal);
         }
     }
@@ -345,11 +352,10 @@ void OledDisplay::ApplySpeakingMotion(bool speaking) {
 
 void OledDisplay::EyesTimerCallback(lv_timer_t* timer) {
     auto* self = static_cast<OledDisplay*>(lv_timer_get_user_data(timer));
-    if (self == nullptr || !self->face_ || !self->eyes_active_ || self->power_save_) {
+    if (self == nullptr || !self->face_ || !self->eyes_active_ || self->power_save_ || !self->screen_on_) {
         return;
     }
 
-    // Release an explicitly held emotion cleanly after kEmotionHoldMs when idle
     if (self->emotion_held_ && !self->is_listening_ && !self->is_speaking_ &&
         NowMs() >= self->emotion_hold_until_ms_) {
         self->emotion_held_ = false;
@@ -420,22 +426,19 @@ void OledDisplay::SetStatus(const char* status) {
         if (emotion_held_ && now < emotion_hold_until_ms_) {
             return;
         }
-        // Subtle thoughtful glance while connecting / processing
         face_->RandomBehavior = false;
         face_->RandomLook = false;
         face_->RandomBlink = true;
         face_->GoToEmotion(eEmotions::Skeptic);
         face_->LookAt(0.45f, 0.50f);
         last_emotion_ = static_cast<int>(eEmotions::Skeptic);
-        ESP_LOGI(TAG, "State 'connecting/thinking' -> ESP32_Faces::Skeptic (glance up-right)");
+        ESP_LOGI(TAG, "State 'connecting/thinking' -> ESP32_Faces::Skeptic");
     }
 }
 
 void OledDisplay::SetChatMessage(const char* role, const char* content) {
     DisplayLockGuard lock(this);
-    if (chat_message_label_ == nullptr) {
-        return;
-    }
+    if (chat_message_label_ == nullptr) return;
 
     std::string content_str = content ? content : "";
     std::replace(content_str.begin(), content_str.end(), '\n', ' ');
@@ -453,8 +456,6 @@ void OledDisplay::SetChatMessage(const char* role, const char* content) {
         return;
     }
 
-    // Only replace eyes with text for critical system messages (activation code, Wi-Fi IP, errors).
-    // Even then, NO round emoji widget exists anywhere on 128x64.
     bool is_system = (role != nullptr && std::strcmp(role, "system") == 0);
     if (face_ && !is_system) {
         ShowEyes(true);
@@ -468,22 +469,18 @@ void OledDisplay::SetChatMessage(const char* role, const char* content) {
 
 void OledDisplay::RemoveChatMessage(const char* role, const char* content) {
     DisplayLockGuard lock(this);
-    if (chat_message_label_ == nullptr || content == nullptr) {
-        return;
-    }
+    if (chat_message_label_ == nullptr || content == nullptr) return;
+
     std::string content_str = content;
     std::replace(content_str.begin(), content_str.end(), '\n', ' ');
-    if (content_str != lv_label_get_text(chat_message_label_)) {
-        return;
-    }
+    if (content_str != lv_label_get_text(chat_message_label_)) return;
+
     lv_anim_delete(chat_message_label_, nullptr);
     lv_label_set_text(chat_message_label_, "");
     if (content_right_ != nullptr) {
         lv_obj_add_flag(content_right_, LV_OBJ_FLAG_HIDDEN);
     }
-    if (face_) {
-        ShowEyes(true);
-    }
+    if (face_) ShowEyes(true);
 }
 
 void OledDisplay::SetupUI_128x64() {
@@ -497,7 +494,6 @@ void OledDisplay::SetupUI_128x64() {
     lv_obj_set_style_text_font(screen, text_font, 0);
     lv_obj_set_style_text_color(screen, lv_color_black(), 0);
 
-    /* Container */
     container_ = lv_obj_create(screen);
     lv_obj_set_size(container_, LV_HOR_RES, LV_VER_RES);
     lv_obj_set_flex_flow(container_, LV_FLEX_FLOW_COLUMN);
@@ -505,7 +501,6 @@ void OledDisplay::SetupUI_128x64() {
     lv_obj_set_style_border_width(container_, 0, 0);
     lv_obj_set_style_pad_row(container_, 0, 0);
 
-    /* Layer 1: Top bar - for status icons */
     top_bar_ = lv_obj_create(container_);
     lv_obj_set_size(top_bar_, LV_HOR_RES, 16);
     lv_obj_set_style_radius(top_bar_, 0, 0);
@@ -538,7 +533,6 @@ void OledDisplay::SetupUI_128x64() {
     lv_label_set_text(battery_label_, "");
     lv_obj_set_style_text_font(battery_label_, icon_font, 0);
 
-    /* Layer 2: Status bar - for center text labels */
     status_bar_ = lv_obj_create(screen);
     lv_obj_set_size(status_bar_, LV_HOR_RES, 16);
     lv_obj_set_style_radius(status_bar_, 0, 0);
@@ -563,7 +557,6 @@ void OledDisplay::SetupUI_128x64() {
     lv_label_set_text(status_label_, Lang::Strings::INITIALIZING);
     lv_obj_align(status_label_, LV_ALIGN_CENTER, 0, 0);
 
-    /* Content (128x48 below top bar) — NO old round emoji widget created here! */
     content_ = lv_obj_create(container_);
     lv_obj_set_scrollbar_mode(content_, LV_SCROLLBAR_MODE_OFF);
     lv_obj_set_style_radius(content_, 0, 0);
@@ -574,10 +567,10 @@ void OledDisplay::SetupUI_128x64() {
     lv_obj_set_flex_flow(content_, LV_FLEX_FLOW_ROW);
     lv_obj_set_style_flex_main_place(content_, LV_FLEX_ALIGN_CENTER, 0);
 
+    // NEVER created on 128x64: old round emoji is 100% gone.
     content_left_ = nullptr;
     emotion_label_ = nullptr;
 
-    // Full-width system message box (hidden unless critical system text needs to be shown)
     content_right_ = lv_obj_create(content_);
     lv_obj_set_size(content_right_, LV_HOR_RES, 48);
     lv_obj_set_style_pad_all(content_right_, 2, 0);
@@ -599,7 +592,6 @@ void OledDisplay::SetupUI_128x64() {
     lv_obj_set_style_anim_duration(chat_message_label_, lv_anim_speed_clamped(60, 300, 60000),
                                    LV_PART_MAIN);
 
-    // ESP32_Faces animated spline eyes are the SOLE face/emotion visual on 128x64 OLED
     InitEyes_128x64();
 
     low_battery_popup_ = lv_obj_create(screen);
@@ -701,18 +693,15 @@ void OledDisplay::SetupUI_128x32() {
 bool OledDisplay::SetEmotion(const char* emotion) {
     DisplayLockGuard lock(this);
 
-    // 128x64 OLED: ALWAYS route directly to ESP32_Faces (never touch any round emoji!)
     if (face_) {
         eEmotions target = eEmotions::Normal;
         bool matched = MapEmotionToFace(emotion, target);
         int64_t now = NowMs();
 
-        // While listening, default 'neutral' keeps attentive Focused look
         if (is_listening_ && target == eEmotions::Normal) {
             target = eEmotions::Focused;
         }
 
-        // Don't let an automatic 'neutral' reset wipe out an explicitly requested emotion mid-hold
         if (target == eEmotions::Normal && emotion_held_ && now < emotion_hold_until_ms_ && !is_listening_) {
             ESP_LOGI(TAG, "SetEmotion('%s') ignored while holding ESP32_Faces::%s (%lldms left)",
                      emotion ? emotion : "",
@@ -724,7 +713,6 @@ bool OledDisplay::SetEmotion(const char* emotion) {
         face_->RandomBehavior = false;
 
         if (target != eEmotions::Normal && !(is_listening_ && target == eEmotions::Focused)) {
-            // Explicit mood/face requested: hold visibly for 10s, centered and clear
             emotion_held_ = true;
             emotion_hold_until_ms_ = now + kEmotionHoldMs;
             face_->RandomLook = false;
@@ -750,7 +738,7 @@ bool OledDisplay::SetEmotion(const char* emotion) {
         return matched;
     }
 
-    // Legacy 128x32 fallback only (not used on 128x64)
+    // Legacy 128x32 fallback only
     auto lvgl_theme = static_cast<LvglTheme*>(current_theme_);
     const char* utf8 = noto_emoji_get_utf8(emotion);
     const lv_font_t* emotion_font = lvgl_theme->emoji_font()->font();
@@ -758,9 +746,7 @@ bool OledDisplay::SetEmotion(const char* emotion) {
         utf8 = material_symbols_get_utf8(emotion);
         emotion_font = lvgl_theme->large_icon_font()->font();
     }
-    if (emotion_label_ == nullptr) {
-        return false;
-    }
+    if (emotion_label_ == nullptr) return false;
     if (utf8 != nullptr) {
         lv_obj_set_style_text_font(emotion_label_, emotion_font, 0);
         lv_label_set_text(emotion_label_, utf8);
@@ -772,18 +758,52 @@ bool OledDisplay::SetEmotion(const char* emotion) {
 }
 
 void OledDisplay::SetTheme(Theme* theme) {
+    if (theme == nullptr) return;
     DisplayLockGuard lock(this);
 
     auto lvgl_theme = static_cast<LvglTheme*>(theme);
-    auto text_font = lvgl_theme->text_font()->font();
+    current_theme_ = lvgl_theme;
+    theme_name_ = theme->name();
 
+    auto text_font = lvgl_theme->text_font()->font();
     auto screen = lv_screen_active();
     lv_obj_set_style_text_font(screen, text_font, 0);
+
+    // Hardware SSD1306 invert: 0xA7 (light/inverted) or 0xA6 (dark/normal)
+    if (panel_ != nullptr) {
+        bool is_light = (theme_name_ == "light");
+        esp_lcd_panel_invert_color(panel_, is_light);
+        ESP_LOGI(TAG, "OLED theme set to '%s' (hardware invert=%s)",
+                 theme_name_.c_str(), is_light ? "0xA7" : "0xA6");
+    }
+}
+
+bool OledDisplay::SetBrightness(uint8_t percent) {
+    if (percent > 100) percent = 100;
+    brightness_ = percent;
+    if (panel_io_ == nullptr) return false;
+
+    uint8_t contrast = static_cast<uint8_t>((percent * 255U) / 100U);
+    DisplayLockGuard lock(this);
+    esp_err_t err = esp_lcd_panel_io_tx_param(panel_io_, 0x81, &contrast, 1);
+    ESP_LOGI(TAG, "OLED brightness=%u%% (SSD1306 contrast 0x81=%u, err=%d)",
+             percent, contrast, static_cast<int>(err));
+    return err == ESP_OK;
+}
+
+bool OledDisplay::SetScreenPower(bool on) {
+    screen_on_ = on;
+    if (panel_ == nullptr) return false;
+
+    DisplayLockGuard lock(this);
+    esp_err_t err = esp_lcd_panel_disp_on_off(panel_, on);
+    ESP_LOGI(TAG, "OLED power=%s (err=%d)", on ? "ON" : "OFF", static_cast<int>(err));
+    return err == ESP_OK;
 }
 
 void OledDisplay::SetPowerSaveMode(bool on) {
     power_save_ = on;
-    if (panel_) {
+    if (panel_ && screen_on_) {
         static constexpr char kPowerSaveDisplayOffKey[] = "ps_display_off";
         static_assert(sizeof(kPowerSaveDisplayOffKey) <= NVS_KEY_NAME_MAX_SIZE,
                       "NVS key name must fit in 15 characters");
