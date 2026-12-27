@@ -33,7 +33,7 @@ static constexpr int16_t kEyesHeight = 48;
 static constexpr uint32_t kEyesStride = 16;  // 128 px / 8 bits = 16 bytes/row
 static constexpr uint16_t kEyeSize = 36;
 static constexpr uint32_t kEyesRefreshMs = 50;  // 20 FPS on ESP32-C3
-static constexpr int64_t kEmotionHoldMs = 10000;  // Hold requested emotion visibly for 10s
+static constexpr int64_t kEmotionHoldMs = 25000;  // Hold requested face mode visibly for 25s
 
 static lv_draw_buf_t s_eyes_draw_buf;
 alignas(8) static uint8_t s_eyes_buf_data[8 + kEyesStride * kEyesHeight];
@@ -46,29 +46,86 @@ static bool MapEmotionToFace(const char* emotion, eEmotions& out) {
     std::string e(emotion);
     std::transform(e.begin(), e.end(), e.begin(),
                    [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    // Trim leading/trailing spaces
+    while (!e.empty() && e.front() == ' ') e.erase(e.begin());
+    while (!e.empty() && e.back() == ' ') e.pop_back();
 
-    if (e == "neutral" || e == "robot_2" || e == "idle") { out = eEmotions::Normal; return true; }
-    if (e == "happy") { out = eEmotions::Happy; return true; }
-    if (e == "laughing" || e == "funny" || e == "glee") { out = eEmotions::Glee; return true; }
-    if (e == "sad" || e == "crying") { out = eEmotions::Sad; return true; }
-    if (e == "angry") { out = eEmotions::Angry; return true; }
-    if (e == "furious") { out = eEmotions::Furious; return true; }
-    if (e == "surprised") { out = eEmotions::Surprised; return true; }
-    if (e == "shocked" || e == "scared" || e == "awe") { out = eEmotions::Awe; return true; }
-    if (e == "thinking" || e == "focused" || e == "listening") { out = eEmotions::Focused; return true; }
-    if (e == "confused" || e == "skeptic") { out = eEmotions::Skeptic; return true; }
-    if (e == "loving" || e == "love" || e == "kissy" || e == "delicious") { out = eEmotions::Love; return true; }
-    if (e == "sleepy" || e == "relaxed" || e == "standby") { out = eEmotions::Sleepy; return true; }
-    if (e == "wink" || e == "cool" || e == "silly") { out = eEmotions::Wink; return true; }
-    if (e == "embarrassed" || e == "wince") { out = eEmotions::Wince; return true; }
-    if (e == "worried") { out = eEmotions::Worried; return true; }
-    if (e == "annoyed" || e == "unimpressed") { out = eEmotions::Annoyed; return true; }
-    if (e == "frustrated") { out = eEmotions::Frustrated; return true; }
-    if (e == "suspicious") { out = eEmotions::Suspicious; return true; }
+    if (e == "normal" || e == "neutral" || e == "robot_2" || e == "idle" ||
+        e == "default" || e == "reset" || e == "calm") {
+        out = eEmotions::Normal; return true;
+    }
+    if (e == "star" || e == "stars" || e == "star mode" || e == "star_mode" ||
+        e == "starmode" || e == "starstruck" || e == "sparkle" || e == "sparkling") {
+        out = eEmotions::Starstruck; return true;
+    }
+    if (e == "happy" || e == "smile" || e == "joy" || e == "cheerful") {
+        out = eEmotions::Happy; return true;
+    }
+    if (e == "glee" || e == "laughing" || e == "laugh" || e == "funny" || e == "excited") {
+        out = eEmotions::Glee; return true;
+    }
+    if (e == "sad" || e == "crying" || e == "cry" || e == "unhappy") {
+        out = eEmotions::Sad; return true;
+    }
+    if (e == "angry" || e == "mad") {
+        out = eEmotions::Angry; return true;
+    }
+    if (e == "furious" || e == "rage" || e == "super angry") {
+        out = eEmotions::Furious; return true;
+    }
+    if (e == "love" || e == "loving" || e == "heart" || e == "hearts" ||
+        e == "kissy" || e == "delicious") {
+        out = eEmotions::Love; return true;
+    }
+    if (e == "surprised" || e == "surprise" || e == "wow") {
+        out = eEmotions::Surprised; return true;
+    }
+    if (e == "awe" || e == "shocked" || e == "amazed") {
+        out = eEmotions::Awe; return true;
+    }
+    if (e == "wink" || e == "cool" || e == "silly") {
+        out = eEmotions::Wink; return true;
+    }
+    if (e == "sleepy" || e == "sleep" || e == "tired" || e == "relaxed" || e == "standby") {
+        out = eEmotions::Sleepy; return true;
+    }
+    if (e == "skeptic" || e == "confused" || e == "thinking" || e == "thoughtful" || e == "doubt") {
+        out = eEmotions::Skeptic; return true;
+    }
+    if (e == "focused" || e == "focus" || e == "listening" || e == "attentive") {
+        out = eEmotions::Focused; return true;
+    }
+    if (e == "scared" || e == "fear" || e == "afraid") {
+        out = eEmotions::Scared; return true;
+    }
+    if (e == "wince" || e == "embarrassed" || e == "shy" || e == "ouch") {
+        out = eEmotions::Wince; return true;
+    }
     if (e == "squint") { out = eEmotions::Squint; return true; }
+    if (e == "suspicious") { out = eEmotions::Suspicious; return true; }
+    if (e == "worried") { out = eEmotions::Worried; return true; }
+    if (e == "annoyed") { out = eEmotions::Annoyed; return true; }
+    if (e == "unimpressed") { out = eEmotions::Unimpressed; return true; }
+    if (e == "frustrated") { out = eEmotions::Frustrated; return true; }
     if (e == "content" || e == "confident") { out = eEmotions::Content; return true; }
-    if (e == "starstruck") { out = eEmotions::Starstruck; return true; }
-    if (e == "dazed") { out = eEmotions::Dazed; return true; }
+    if (e == "dazed" || e == "dizzy") { out = eEmotions::Dazed; return true; }
+
+    // Fuzzy substring fallbacks for conversational phrasing
+    if (e.find("star") != std::string::npos || e.find("spark") != std::string::npos) {
+        out = eEmotions::Starstruck; return true;
+    }
+    if (e.find("heart") != std::string::npos || e.find("love") != std::string::npos) {
+        out = eEmotions::Love; return true;
+    }
+    if (e.find("ang") != std::string::npos || e.find("furi") != std::string::npos) {
+        out = eEmotions::Angry; return true;
+    }
+    if (e.find("hap") != std::string::npos || e.find("smil") != std::string::npos) {
+        out = eEmotions::Happy; return true;
+    }
+    if (e.find("sad") != std::string::npos || e.find("cry") != std::string::npos) {
+        out = eEmotions::Sad; return true;
+    }
 
     out = eEmotions::Normal;
     return false;
@@ -260,20 +317,29 @@ void OledDisplay::ShowEyes(bool show) {
 void OledDisplay::ApplySpeakingMotion(bool speaking) {
     if (!face_) return;
     if (speaking) {
-        face_->LeftEye.Motion.OffsetY = 2.0f;
-        face_->RightEye.Motion.OffsetY = 2.0f;
-        face_->LeftEye.Motion.Period = 850;
-        face_->RightEye.Motion.Period = 850;
-        face_->LeftEye.Motion.Phase = 0.0f;
-        face_->RightEye.Motion.Phase = 0.12f;
+        // Preserve strong built-in motion (e.g. Starstruck sparkle pulse, Love heartbeat);
+        // add gentle lively bobbing when the expression is otherwise still.
+        eEmotions cur = static_cast<eEmotions>(last_emotion_);
+        bool has_strong_motion = (cur == eEmotions::Starstruck || cur == eEmotions::Love ||
+                                  cur == eEmotions::Glee || cur == eEmotions::Furious ||
+                                  cur == eEmotions::Dazed || cur == eEmotions::Scared);
+        if (!has_strong_motion) {
+            face_->LeftEye.Motion.OffsetY = 2.0f;
+            face_->RightEye.Motion.OffsetY = 2.0f;
+            face_->LeftEye.Motion.Period = 750;
+            face_->RightEye.Motion.Period = 750;
+            face_->LeftEye.Motion.Phase = 0.0f;
+            face_->RightEye.Motion.Phase = 0.14f;
+        }
         face_->RandomLook = false;
         face_->RandomBlink = true;
         face_->LookFront();
     } else {
-        face_->LeftEye.Motion.OffsetY = 0.0f;
-        face_->RightEye.Motion.OffsetY = 0.0f;
-        face_->LeftEye.Motion.Period = 0;
-        face_->RightEye.Motion.Period = 0;
+        eEmotions cur = static_cast<eEmotions>(last_emotion_);
+        if (cur == eEmotions::Normal) {
+            // Re-apply Normal's gentle breathing micro-movement
+            face_->GoToEmotion(eEmotions::Normal);
+        }
     }
 }
 
@@ -308,8 +374,15 @@ void OledDisplay::SetStatus(const char* status) {
     if (std::strcmp(status, Lang::Strings::LISTENING) == 0) {
         is_listening_ = true;
         is_speaking_ = false;
-        emotion_held_ = false;
-        ApplySpeakingMotion(false);
+        if (emotion_held_ && now < emotion_hold_until_ms_) {
+            face_->RandomLook = false;
+            face_->RandomBlink = true;
+            face_->LookFront();
+            ShowEyes(true);
+            ESP_LOGI(TAG, "State 'listening' -> keeping held ESP32_Faces::%s",
+                     GetEmotionName(static_cast<eEmotions>(last_emotion_)));
+            return;
+        }
         face_->RandomBehavior = false;
         face_->RandomLook = false;
         face_->RandomBlink = true;
@@ -323,13 +396,11 @@ void OledDisplay::SetStatus(const char* status) {
         is_speaking_ = true;
         ApplySpeakingMotion(true);
         ShowEyes(true);
-        ESP_LOGI(TAG, "State 'speaking' -> ESP32_Faces::%s (motion on)",
+        ESP_LOGI(TAG, "State 'speaking' -> ESP32_Faces::%s (lively motion)",
                  GetEmotionName(static_cast<eEmotions>(last_emotion_)));
     } else if (std::strcmp(status, Lang::Strings::STANDBY) == 0) {
         is_listening_ = false;
         is_speaking_ = false;
-        ApplySpeakingMotion(false);
-        // Preserve explicitly requested face expression until its hold expires
         if (emotion_held_ && now < emotion_hold_until_ms_) {
             ESP_LOGI(TAG, "State 'standby' -> holding ESP32_Faces::%s (%lldms left)",
                      GetEmotionName(static_cast<eEmotions>(last_emotion_)),
@@ -346,13 +417,17 @@ void OledDisplay::SetStatus(const char* status) {
     } else if (std::strcmp(status, Lang::Strings::CONNECTING) == 0) {
         is_listening_ = false;
         is_speaking_ = false;
-        ApplySpeakingMotion(false);
+        if (emotion_held_ && now < emotion_hold_until_ms_) {
+            return;
+        }
+        // Subtle thoughtful glance while connecting / processing
         face_->RandomBehavior = false;
         face_->RandomLook = false;
         face_->RandomBlink = true;
-        face_->LookFront();
-        face_->GoToEmotion(eEmotions::Focused);
-        last_emotion_ = static_cast<int>(eEmotions::Focused);
+        face_->GoToEmotion(eEmotions::Skeptic);
+        face_->LookAt(0.45f, 0.50f);
+        last_emotion_ = static_cast<int>(eEmotions::Skeptic);
+        ESP_LOGI(TAG, "State 'connecting/thinking' -> ESP32_Faces::Skeptic (glance up-right)");
     }
 }
 
@@ -671,7 +746,7 @@ bool OledDisplay::SetEmotion(const char* emotion) {
         ESP_LOGI(TAG, "SetEmotion('%s') -> ESP32_Faces::%s (hold=%s)",
                  emotion ? emotion : "",
                  GetEmotionName(target),
-                 emotion_held_ ? "10s" : "auto");
+                 emotion_held_ ? "25s" : "auto");
         return matched;
     }
 

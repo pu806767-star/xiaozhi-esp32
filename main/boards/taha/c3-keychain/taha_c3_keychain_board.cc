@@ -377,11 +377,35 @@ private:
                 return led_on_;
             });
 
+        mcp.AddTool("self.face.set_mode",
+            "Change the OLED robot eye face mode immediately. Supported modes: normal, happy, glee, angry, furious, sad, love, star, starstruck, surprised, awe, wink, sleepy, skeptic, focused, scared, wince, squint, worried, annoyed, frustrated, suspicious, unimpressed, content, dazed. Use 'star' for star eyes / sparkle mode.",
+            PropertyList({Property("mode", kPropertyTypeString)}),
+            [this](const PropertyList& props) -> ReturnValue {
+                std::string mode = props["mode"].value<std::string>();
+                ESP_LOGI(TAG, "MCP self.face.set_mode('%s')", mode.c_str());
+                bool ok = false;
+                if (display_) {
+                    ok = display_->SetEmotion(mode.c_str());
+                }
+                if (ok) {
+                    return std::string("Face mode changed to: ") + mode;
+                }
+                return std::string("Unknown mode '") + mode + "'. Supported: normal, happy, glee, angry, furious, sad, love, star, surprised, awe, wink, sleepy, skeptic, focused, scared, wince, squint, worried, annoyed, frustrated, suspicious, unimpressed, content, dazed";
+            });
+
+        mcp.AddTool("self.face.list_modes",
+            "List all available OLED animated robot eye face modes and total count (call this when asked how many face modes exist or what faces you can make).",
+            PropertyList(),
+            [](const PropertyList&) -> ReturnValue {
+                return std::string("{\"count\":24,\"modes\":[\"normal\",\"happy\",\"glee\",\"angry\",\"furious\",\"sad\",\"love\",\"star\",\"surprised\",\"awe\",\"wink\",\"sleepy\",\"skeptic\",\"focused\",\"scared\",\"wince\",\"squint\",\"worried\",\"annoyed\",\"frustrated\",\"suspicious\",\"unimpressed\",\"content\",\"dazed\"],\"note\":\"star uses pulsing 4-point star sparkle eyes (Starstruck); love uses pulsing heart eyes.\"}");
+            });
+
         mcp.AddTool("self.display.set_emotion",
-            "Change the OLED face emotion (neutral, happy, laughing, funny, sad, angry, crying, loving, embarrassed, surprised, shocked, thinking, wink, cool, relaxed, delicious, kissy, confident, sleepy, silly, confused).",
+            "Change the OLED animated face emotion (normal, neutral, happy, laughing, glee, funny, sad, crying, angry, furious, love, loving, kissy, delicious, star, starstruck, surprised, shocked, awe, thinking, focused, confused, skeptic, wink, cool, silly, sleepy, embarrassed, wince, scared, squint, worried, annoyed, frustrated, suspicious, unimpressed, content, dazed).",
             PropertyList({Property("emotion", kPropertyTypeString)}),
             [this](const PropertyList& props) -> ReturnValue {
                 std::string emo = props["emotion"].value<std::string>();
+                ESP_LOGI(TAG, "MCP self.display.set_emotion('%s')", emo.c_str());
                 if (display_) display_->SetEmotion(emo.c_str());
                 return std::string("ok:") + emo;
             });
